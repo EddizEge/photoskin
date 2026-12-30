@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>/*TITLE*/</title>
+<style>
+:root{--ink:#231f1b;--soft:#665e55;--card:#fbf9f6;--line:rgba(70,55,35,.13);--out:cubic-bezier(.23,1,.32,1)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{height:100dvh;overflow:hidden;display:grid;grid-template-rows:minmax(0,1fr) auto;background:#d9d5ce;color:var(--ink);font:15px/1.4 system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+.stage{position:relative;min-height:0;overflow:hidden}
+canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:grab;touch-action:none;outline-offset:-4px;user-select:none;-webkit-user-select:none}
+canvas.held{cursor:grabbing}canvas.tool{cursor:none}
+.ring{position:absolute;left:0;top:0;border-radius:50%;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(35,31,27,.55);opacity:0;pointer-events:none;transition:opacity 120ms ease}
+.ring.on{opacity:1}
+.back{position:absolute;right:14px;top:max(14px,env(safe-area-inset-top));background:var(--card);box-shadow:0 1px 4px rgba(50,35,15,.2);opacity:0;visibility:hidden;transform:translateY(-4px);transition:opacity 160ms var(--out),transform 160ms var(--out),visibility 0s 160ms}
+.back.on{opacity:1;visibility:visible;transform:none;transition:opacity 180ms var(--out),transform 180ms var(--out)}
+.back.on:active{transform:scale(.97)}
+form{justify-self:center;width:min(460px,calc(100vw - 24px));margin:0 0 max(12px,env(safe-area-inset-bottom));padding:14px 16px 12px;border-radius:18px;background:var(--card);box-shadow:0 2px 14px rgba(50,35,15,.13);display:grid;gap:10px}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);padding:3px;border-radius:12px;background:var(--line)}
+button{appearance:none;border:0;border-radius:9px;background:none;color:var(--soft);font:550 14px system-ui,sans-serif;min-height:40px;padding:0 14px;cursor:pointer;transition:transform 140ms var(--out),background-color 160ms ease,color 160ms ease}
+button:active{transform:scale(.97)}
+.modes [aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(50,35,15,.2)}
+.sliders{display:grid;gap:2px}
+.sliders label{display:grid;grid-template-columns:44px 1fr;align-items:center;gap:12px;font-weight:500}
+input[type=range]{appearance:none;width:100%;height:36px;margin:0;background:none;cursor:pointer;touch-action:pan-y}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:rgba(70,55,35,.24)}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:rgba(70,55,35,.24)}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:24px;height:24px;margin-top:-10px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(50,35,15,.4);transition:transform 140ms var(--out)}
+input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(50,35,15,.4)}
+input[type=range]:active::-webkit-slider-thumb{transform:scale(1.12)}
+.colours{display:flex;justify-content:space-between}
+.dot{position:relative;width:38px;height:38px;min-height:0;padding:0;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(35,31,27,.16);cursor:pointer;transition:transform 140ms var(--out)}
+.dot:active{transform:scale(.94)}
+.dot[aria-pressed=true],.dot.mine{outline:2px solid var(--ink);outline-offset:2px}
+label.dot{background:conic-gradient(#d44,#dc4,#4b5,#4bc,#45d,#c4b,#d44)}
+label.dot input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+p{color:var(--soft);font-size:13px;text-wrap:pretty}
+:focus-visible,label.dot:focus-within{outline:2px solid #1c5fd0;outline-offset:2px}
+@media (hover:hover) and (pointer:fine){button:hover{color:var(--ink)}}
+@media (max-height:640px){p{display:none}form{gap:6px;padding:10px 14px}input[type=range]{height:30px}}
+@media (min-width:960px){body{grid-template:minmax(0,1fr)/minmax(0,1fr) auto}.stage{grid-area:1/1/2/3}form{grid-area:1/2;z-index:1;align-self:center;width:380px;margin:0 28px;gap:14px;padding:18px 20px}}
+@media (max-height:480px) and (min-width:640px){body{grid-template:minmax(0,1fr)/minmax(0,1fr) auto}form{align-self:center;width:320px;margin:0 max(12px,env(safe-area-inset-right)) 0 0}}
+@media (prefers-reduced-motion:reduce){button,.dot,.back,.ring,input[type=range]::-webkit-slider-thumb{transition:none}button:active,.dot:active{transform:none}}
+</style>
+<div class="stage"><canvas tabindex="0" aria-label="/*TITLE*/. Drag or use the arrow keys to turn it, plus and minus to go closer."></canvas><span class="ring"></span><button class="back" type="button">Undo brush</button></div>
+<form>
+  <div class="modes" role="group" aria-label="What dragging does"><button type="button" aria-pressed="true">Turn</button><button type="button" aria-pressed="false">Scrape</button><button type="button" aria-pressed="false">Smudge</button></div>
+  <div class="sliders">
+    <label>Paint<input type="range" name="paint" min="0" max="1" step="any" value="0"></label>
+    <label>Age<input type="range" name="wear" min="0" max="1" step="any" value="0"></label>
+    <label>Dirt<input type="range" name="grime" min="0" max="2" step="any" value="0"></label>
+  </div>
+  <div class="colours" role="group" aria-label="Colour of the paint"></div>
+  <p>Loading</p>
+</form>
+<script type="module">
+const DATA = /*DATA*/;
+const $ = (q) => document.querySelector(q), form = $('form'), note = $('p'), canvas = $('canvas'), ring = $('.ring'), back = $('.back'); form.addEventListener('submit', (e) => e.preventDefault());
+try {
+const url = (s) => URL.createObjectURL(new Blob([s], { type: 'text/javascript' })), core = url(DATA.core), THREE = await import(url(DATA.three.replaceAll('./three.core.min.js', core)));
+const { apply } = await import(url(DATA.helper)), { loadSurface } = await import(url(DATA.decoder)), make = (await import(url(DATA.scene)))[DATA.make];
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = THREE.VSMShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.2;
+const scene = new THREE.Scene(), body = make(THREE); scene.background = new THREE.Color(0xd9d5ce);
+const studio = new THREE.Scene(), card = (w, h, x, y, z, k) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k, k * 0.97), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); studio.add(m); };
+studio.background = new THREE.Color(0.42, 0.41, 0.4); card(6, 5, -6, 4, 5, 5); card(3, 6, 7, 2, 1, 2); card(8, 8, 0, 8, 0, 1.6);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(studio, 0.03).texture; scene.environmentIntensity = 0.62;
+const box = new THREE.Box3().setFromObject(body), mid = box.getCenter(new THREE.Vector3()), R = box.getBoundingSphere(new THREE.Sphere()).radius, turn = new THREE.Group(); scene.add(turn);
+body.position.sub(new THREE.Vector3(mid.x, box.min.y, mid.z)); body.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); turn.add(body);
+const sun = new THREE.DirectionalLight(0xfff6ec, 1.35); sun.position.set(-1.6 * R, 3.2 * R, 2.4 * R); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 14; sun.shadow.blurSamples = 24; sun.shadow.bias = -0.0002; sun.shadow.normalBias = R * 0.006; Object.assign(sun.shadow.camera, { left: -1.6 * R, right: 1.6 * R, top: 1.8 * R, bottom: -1.6 * R, near: 0.1 * R, far: 9 * R }); scene.add(sun);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(9 * R, 64), new THREE.ShadowMaterial({ opacity: 0.2 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const code = loadSurface(THREE, renderer, DATA.surface, { size: Math.min(innerWidth, innerHeight) < 600 ? 1024 : 2048 }), skin = await apply(THREE, body, null, { code, closeups: DATA.closeups }), cam = new THREE.PerspectiveCamera(26, 1, R / 40, 60 * R);
+const rest = new THREE.Vector3(0, (mid.y - box.min.y) * 0.96, 0), eye = rest.clone(), goal = rest.clone(), at = new THREE.Vector3(); let zoom = 1, near = 1, side = 0; // side: what the panel covers on a wide screen; where the camera looks, how close it is, and where both are going
+
+let yaw = -0.5, pitch = 0.2, dirty = true, turned = true, mode = 0, held = null, last = null, tween = null, vx = 0, moved = 0, before = 0;
+const value = { paint: 0, wear: 0, grime: 0 }, colour = new THREE.Color(code.color), brush = () => 0.054 * R * (0.3 + 0.7 * zoom);
+for (const k in value) if (!code.names.includes(k)) { form.elements[k].closest('label').remove(); delete value[k]; }
+if (!('grime' in value)) document.querySelectorAll('.modes button')[2].remove(), $('.modes').style.gridTemplateColumns = '1fr 1fr';
+const put = (name, v) => { value[name] = v; form.elements[name].value = v; skin.set(name, { amount: v }); dirty = true; };
+const paintIt = (c) => { colour.copy(c); skin.set('paint', { color: colour }); dirty = true; };
+/** Move sliders and colour together; a new call takes over from where the old one is. */
+const glide = (to, c, ms) => { to = Object.fromEntries(Object.entries(to).filter(([k]) => k in value)); const from = { ...value }, was = colour.clone(), t0 = performance.now(); if (calm) ms = 1; tween = (t) => { const x = Math.min(1, Math.max(0, (t - t0) / ms)), e = 1 - (1 - x) ** 3; for (const k in to) put(k, from[k] + (to[k] - from[k]) * e); if (c) paintIt(was.clone().lerp(c, e)); if (x === 1) tween = null; }; };
+for (const k in value) form.elements[k].addEventListener('input', (e) => { tween = null; put(k, +e.target.value); });
+
+const list = [[DATA.first, code.color], DATA.first === 'Blue' ? ['Green', '#5d7d5a'] : ['Blue', '#4f7f9e'], ['Brick red', '#b4553f'], ['Mustard', '#d0a03c'], ['Cream', '#e6dcc4'], ['Charcoal', '#4a4d52']], dots = [], mine = document.createElement('label'), any = document.createElement('input');
+const mark = (d) => { for (const x of dots) x.setAttribute('aria-pressed', x === d); mine.classList.toggle('mine', d === mine); };
+const choose = (c, d, ms) => { mark(d); glide(value.paint < 0.25 ? { paint: 0.8 } : {}, new THREE.Color(c), ms); };
+for (const [name, c] of list) { const b = document.createElement('button'); b.type = 'button'; b.className = 'dot'; b.title = name; b.setAttribute('aria-label', name); b.style.background = c; b.addEventListener('click', () => choose(c, b, 260)); dots.push(b); $('.colours').append(b); }
+mine.className = 'dot'; mine.title = 'Any colour'; any.type = 'color'; any.value = '#7a5ea8'; any.setAttribute('aria-label', 'Any colour'); any.addEventListener('input', () => { mark(mine); tween = null; if (value.paint < 0.25) put('paint', 0.8); paintIt(new THREE.Color(any.value)); }); mine.append(any); $('.colours').append(mine);
+
+const tools = [...document.querySelectorAll('.modes button')];
+const tool = (i) => { mode = i; tools.forEach((b, k) => b.setAttribute('aria-pressed', k === i)); canvas.classList.toggle('tool', i > 0 && matchMedia('(hover:hover) and (pointer:fine)').matches); ring.classList.remove('on'); if (i === 1 && value.paint < 0.25) glide({ paint: 1 }, null, 400); };
+tools.forEach((b, i) => b.addEventListener('click', () => tool(i)));
+back.addEventListener('click', () => { skin.brush.clear(renderer); back.classList.remove('on'); dirty = true; canvas.focus({ preventScroll: true }); });
+
+const ray = new THREE.Raycaster(), hit = (e) => { const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), cam); return ray.intersectObject(body, true)[0]?.point; };
+const stroke = (e) => { for (const q of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) { const p = hit(q); if (p) { skin.brush(renderer, p, brush(), { from: last && last.distanceTo(p) < 0.2 * R ? last : p, dirt: mode === 2 }); back.classList.add('on'); dirty = true; } last = p ?? null; } };
+const circle = (e) => { if (mode && e.pointerType === 'mouse') { const p = hit(e), r = canvas.getBoundingClientRect(), k = p ? (brush() * r.height) / (2 * Math.tan((13 * Math.PI) / 180) * cam.position.distanceTo(p)) : 0; ring.classList.toggle('on', !!p); if (p) { ring.style.width = ring.style.height = `${1.6 * k}px`; ring.style.transform = `translate(${e.clientX - r.left - 0.8 * k}px,${e.clientY - r.top - 0.8 * k}px)`; } canvas.classList.toggle('tool', !!p); } };
+canvas.addEventListener('pointerdown', (e) => { if (held !== null || e.button) return; held = e.pointerId; canvas.setPointerCapture(held); vx = 0; last = null; if (mode) { if (tween) { tween(Infinity); tween = null; } stroke(e); } else { canvas.classList.add('held'); last = [e.clientX, e.clientY]; } });
+canvas.addEventListener('pointermove', (e) => { circle(e); if (e.pointerId !== held) return; if (mode) return stroke(e); const slow = 0.25 + 0.75 * zoom, a = (e.clientX - last[0]) * 0.007 * slow; yaw += a; pitch = Math.min(1.3, Math.max(-0.1, pitch + (e.clientY - last[1]) * 0.005 * slow)); last = [e.clientX, e.clientY]; vx = 0.7 * vx + 0.3 * a * 60; moved = e.timeStamp; dirty = turned = true; });
+for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, (e) => { if (e.pointerId !== held) return; held = last = null; canvas.classList.remove('held'); if (calm || mode || e.timeStamp - moved > 80) vx = 0; });
+const closer = (k, e) => { const p = e && hit(e); near = Math.min(1, Math.max(0.07, near * k)); if (k < 1 && p) goal.lerp(turn.worldToLocal(p), 0.35); if (near === 1) goal.copy(rest); dirty = true; };
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); closer(Math.exp(Math.sign(e.deltaY) * Math.min(80, Math.abs(e.deltaY)) * 0.003), e); }, { passive: false });
+canvas.addEventListener('dblclick', (e) => { if (mode) return; const p = hit(e); if (near < 0.5 || !p) { near = 1; goal.copy(rest); } else { near = 0.2; goal.copy(turn.worldToLocal(p)); } dirty = true; });
+const fingers = new Map(), spread = () => { const [a, b] = [...fingers.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), clientX: (a[0] + b[0]) / 2, clientY: (a[1] + b[1]) / 2 }; }; let gap = 0;
+canvas.addEventListener('pointerdown', (e) => { fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 2) { gap = spread().d; held = last = null; vx = 0; canvas.classList.remove('held'); } });
+addEventListener('pointermove', (e) => { if (!fingers.has(e.pointerId)) return; fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 2) { const s = spread(); closer(gap / s.d, s); gap = s.d; } });
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => fingers.delete(e.pointerId));
+canvas.addEventListener('pointerleave', () => ring.classList.remove('on'));
+canvas.addEventListener('keydown', (e) => { if (e.key === '+' || e.key === '=' || e.key === '-') return closer(e.key === '-' ? 1.25 : 0.8); const k = { ArrowLeft: [-0.1, 0], ArrowRight: [0.1, 0], ArrowUp: [0, 0.08], ArrowDown: [0, -0.08] }[e.key]; if (k) { yaw += k[0]; pitch = Math.min(1.3, Math.max(-0.1, pitch + k[1])); vx = 0; dirty = turned = true; e.preventDefault(); } });
+
+note.textContent = `No picture in this file. ${DATA.kb} KB of numbers, drawn once by your graphics card in ${(code.ms / 1000).toFixed(1)} s; grain, pores and chipped edges are worked out for every pixel. Scroll or pinch to go closer.`;
+mark(dots[0]); yaw = DATA.yaw ?? yaw; renderer.compile(scene, cam); document.documentElement.dataset.ready = '1';
+if (DATA.open) glide(DATA.open, null, 1500); // once, on opening: the sliders show what they do
+window.page = { skin, put, tool, glide, choose, dots, canvas, set: (y, p) => { yaw = y; pitch = p; dirty = turned = true; } };
+requestAnimationFrame(function frame(now) {
+  tween?.(now); const dt = Math.min(0.05, (now - before) / 1000), w = canvas.clientWidth, h = canvas.clientHeight; before = now;
+  if (renderer.getPixelRatio() !== Math.min(2, devicePixelRatio) || canvas.width !== Math.floor(w * renderer.getPixelRatio()) || cam.aspect !== w / h) { renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(w, h, false); cam.aspect = w / h; side = matchMedia('(min-width:960px)').matches ? form.offsetWidth + 56 : 0; cam.setViewOffset(w, h, side / 2, 0, w, h); dirty = true; }
+  if (held === null && Math.abs(vx) > 0.004) { yaw += vx * dt; vx *= Math.exp(-3 * dt); dirty = turned = true; }
+  if (Math.abs(near - zoom) > 1e-3 * zoom || eye.distanceToSquared(goal) > 1e-8 * R * R) { const k = calm ? 1 : 1 - Math.exp(-14 * dt); zoom += (near - zoom) * k; eye.lerp(goal, k); dirty = true; }
+  if (dirty) {
+    const d = (zoom * R) / Math.sin((26 * Math.PI) / 360) / Math.min(1, ((w - side) / h) * 1.12); turn.rotation.y = yaw; turn.updateMatrixWorld(); turn.localToWorld(at.copy(eye)); cam.position.set(at.x, at.y + d * Math.sin(pitch), at.z + d * Math.cos(pitch)); cam.lookAt(at); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    if (turned) renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam); dirty = turned = false;
+  }
+  requestAnimationFrame(frame);
+});
+} catch (e) { note.textContent = `This page needs WebGL 2; something is missing here: ${e.message}`; throw e; }
+</script>
+</html>

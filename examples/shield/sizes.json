@@ -1,0 +1,32 @@
+{
+ "perLook": [
+  {
+   "lookName": "new",
+   "webp_bytes": 1140186,
+   "webp_4096_bytes": 4957588
+  },
+  {
+   "lookName": "burnt",
+   "webp_bytes": 1554696,
+   "webp_4096_bytes": 7370590
+  },
+  {
+   "lookName": "frozen",
+   "webp_bytes": 2750952,
+   "webp_4096_bytes": 10214898
+  },
+  {
+   "lookName": "rusty",
+   "webp_bytes": 1565750,
+   "webp_4096_bytes": 4806270
+  },
+  {
+   "lookName": "old",
+   "webp_bytes": 1823442,
+   "webp_4096_bytes": 5826520
+  }
+ ],
+ "photoskin_bytes": 2013440,
+ "photoskin_gzip": 1191529,
+ "note": "WebP files per look: colour, normal, roughness. PhotoSkin: the text files of the looks and the code that draws them."
+}

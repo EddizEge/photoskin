@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>/*TITLE*/</title>
+<style>
+:root{--ink:#221d18;--soft:#6d645a;--paper:#ece7df;--out:cubic-bezier(.23,1,.32,1)}
+*{box-sizing:border-box;margin:0}
+body{min-height:100dvh;display:grid;grid-template-rows:1fr auto;justify-items:center;background:radial-gradient(circle at 50% 38%,#f7f4ee,var(--paper) 62%);color:var(--ink);font:16px/1.5 system-ui,sans-serif;padding:24px}
+.ball{position:relative;align-self:center;width:min(86vw,64dvh);aspect-ratio:1}
+.ball::before{content:"";position:absolute;left:14%;right:14%;bottom:-3%;height:12%;background:radial-gradient(closest-side,rgba(60,38,16,.42),transparent);filter:blur(6px)}
+canvas{position:relative;display:block;width:100%;height:100%;cursor:grab;touch-action:none;border-radius:50%;outline-offset:6px}
+canvas.held{cursor:grabbing}
+footer{display:grid;justify-items:center;gap:14px;text-align:center}
+h1{font-size:clamp(22px,3.4vw,30px);font-weight:600;letter-spacing:-.02em;line-height:1.2;text-wrap:balance}
+p{color:var(--soft);font-size:14px;max-width:52ch;text-wrap:balance}
+.layers{display:flex;padding:3px;border-radius:12px;background:rgba(80,60,35,.1)}
+button{appearance:none;border:0;border-radius:9px;background:none;color:var(--soft);font:500 14px system-ui,sans-serif;padding:8px 16px;cursor:pointer;transition:transform 140ms var(--out),background-color 160ms ease,color 160ms ease}
+button:active{transform:scale(.97)}
+button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(60,40,20,.18)}
+:focus-visible{outline:2px solid #a34a00}
+@media (hover:hover) and (pointer:fine){button:hover{color:var(--ink)}}
+@media (prefers-reduced-motion:reduce){button{transition:none}button:active{transform:none}}
+</style>
+<div class="ball"><canvas tabindex="0" aria-label="A turning ball with the surface on it. Drag or use the arrow keys."></canvas></div>
+<footer>
+  <h1><span>/*TITLE*/</span> in <span id="kb"></span> KB of text</h1>
+  <div class="layers" role="group" aria-label="Layers"><button>Grid</button><button>+ Strokes</button><button aria-pressed="true">+ Grain</button></div>
+  <p id="info"></p>
+</footer>
+<script type="module">
+const TABLE = /*TABLE*/;
+/*DECODE*/
+const WGSL = `/*WGSL*/`;
+// ---- the ball: six patches, one per cube side, crossfaded where they meet
+const SEAM = 1.16, BASE = 0.4, SIZE = 1024; // BASE: share of the broad variation to keep, light baked into the photo lives there
+const BALL = /* wgsl */`
+struct U { side: vec4f, up: vec4f, front: vec4f, size: vec4f }
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var map: texture_2d<f32>;
+@group(0) @binding(2) var smp: sampler;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32(i & 1u) * 4. - 1., f32(i >> 1u) * 4. - 1., 0., 1.); }
+fn skin(n: vec3f, lod: f32) -> vec4f {
+  var c = vec4f(0.); var sum = 0.;
+  for (var i = 0; i < 3; i++) {
+    let d = n[i]; let st = atan2(vec2f(n[(i + 1) % 3], n[(i + 2) % 3]), vec2f(abs(d))) * 1.2732395;
+    let k = smoothstep(vec2f(${SEAM}), vec2f(${(2 - SEAM).toFixed(2)}), abs(st)); let w = k.x * k.y;
+    if (w > 0.) { c += w * textureSampleLevel(map, smp, .5 + st * vec2f(sign(d), 1.) * u.size.xy, lod); sum += w; }
+  }
+  return c / sum;
+}
+@fragment fn fs(@builtin(position) at: vec4f) -> @location(0) vec4f {
+  let R = u.size.z * .485; let p = (at.xy - u.size.z * .5) / R * vec2f(1., -1.); let r = length(p);
+  if (r > 1.01) { return vec4f(0.); }
+  let v = vec3f(p, sqrt(max(1. - r * r, 0.))); let m = mat3x3f(u.side.xyz, u.up.xyz, u.front.xyz); let n = normalize(m * v);
+  let lod = max(0., log2(u.size.w / R / sqrt(max(v.z, .06)))); let c = skin(n, lod); let e = max(.006, 1.5 / R);
+  let t = normalize(cross(vec3f(0., 1., .001), v)); let b = cross(v, t);
+  let g = vec2f(skin(normalize(n + (m * t) * e), lod).a, skin(normalize(n + (m * b) * e), lod).a) - c.a;
+  let N = normalize(v - (t * g.x + b * g.y) * .0009 / e); let L = normalize(vec3f(-.5, .62, .68)); let H = normalize(L + vec3f(0., 0., 1.));
+  let light = 1.5 * pow(max(dot(N, L) * .8 + .2, 0.), 1.25) + .3 + .16 * N.y;
+  let f = .04 + .5 * pow(1. - v.z, 5.); let nh = max(dot(N, H), 0.);
+  let o = c.rgb * light * (1. - .4 * pow(1. - v.z, 3.)) + f * (3.2 * pow(nh, 46.) + .9 * pow(nh, 9.) + .25 * max(N.y, 0.));
+  let q = o / (.88 + .22 * o); let a = clamp((1. - r) * R + .5, 0., 1.);
+  return vec4f(select(12.92 * q, 1.055 * pow(min(q, vec3f(1.)), vec3f(1. / 2.4)) - .055, q > vec3f(.0031308)) * a, a);
+}`;
+const BAKE = /* wgsl */`
+@group(0) @binding(1) var<uniform> w: vec4f;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32(i & 1u) * 4. - 1., f32(i >> 1u) * 4. - 1., 0., 1.); }
+@fragment fn fs(@builtin(position) at: vec4f) -> @location(0) vec4f {
+  let uv = at.xy / ${SIZE}.; return vec4f(ps_linear(ps_lab(uv, w.xyz)), ps_lab(uv, vec3f(0., w.y, w.z)).x);
+}`;
+const HALF = /* wgsl */`
+@group(0) @binding(0) var map: texture_2d<f32>;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32(i & 1u) * 4. - 1., f32(i >> 1u) * 4. - 1., 0., 1.); }
+@fragment fn fs(@builtin(position) at: vec4f) -> @location(0) vec4f {
+  let p = vec2i(at.xy) * 2; return (textureLoad(map, p, 0) + textureLoad(map, p + vec2i(1, 0), 0) + textureLoad(map, p + vec2i(0, 1), 0) + textureLoad(map, p + 1, 0)) / 4.;
+}`;
+const short = Math.min(...TABLE.mm), span = TABLE.mm.map((v) => (0.5 / SEAM) * (short / v));
+const perRadian = SIZE / SEAM / (Math.PI / 2) * (short / TABLE.mm[0]);
+
+async function gpu(canvas) {
+  if (!navigator.gpu || location.search === '?canvas') return null;
+  const adapter = await navigator.gpu.requestAdapter(); if (!adapter) return null;
+  const dev = await adapter.requestDevice(), cx = canvas.getContext('webgpu'), format = navigator.gpu.getPreferredCanvasFormat();
+  cx.configure({ device: dev, format, alphaMode: 'premultiplied' });
+  const pipe = (code, format) => { const module = dev.createShaderModule({ code }); return dev.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format }] } }); };
+  const buffer = (size, usage) => dev.createBuffer({ size, usage: usage | GPUBufferUsage.COPY_DST });
+  const P = pack(TABLE), data = buffer(P.byteLength, GPUBufferUsage.STORAGE), wb = buffer(16, GPUBufferUsage.UNIFORM), ub = buffer(64, GPUBufferUsage.UNIFORM);
+  dev.queue.writeBuffer(data, 0, P);
+  const levels = 7, map = dev.createTexture({ size: [SIZE, SIZE], mipLevelCount: levels, format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
+  const view = (l) => map.createView({ baseMipLevel: l, mipLevelCount: 1 }), bake = pipe(WGSL + BAKE, 'rgba16float'), half = pipe(HALF, 'rgba16float'), ball = pipe(BALL, format);
+  const group = (p, ...r) => dev.createBindGroup({ layout: p.getBindGroupLayout(0), entries: r.map((resource, binding) => ({ binding, resource })) });
+  const gBake = group(bake, { buffer: data }, { buffer: wb }), gBall = group(ball, { buffer: ub }, map.createView(), dev.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }));
+  const pass = (enc, p, g, to) => { const q = enc.beginRenderPass({ colorAttachments: [{ view: to, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] }); q.setPipeline(p); q.setBindGroup(0, g); q.draw(3); q.end(); };
+  return {
+    name: 'WebGPU', scale: Math.min(devicePixelRatio, 2),
+    layers(mix) { dev.queue.writeBuffer(wb, 0, new Float32Array([...mix, 0])); const enc = dev.createCommandEncoder(); pass(enc, bake, gBake, view(0)); for (let l = 1; l < levels; l++) pass(enc, half, group(half, view(l - 1)), view(l)); dev.queue.submit([enc.finish()]); },
+    draw(m) { dev.queue.writeBuffer(ub, 0, new Float32Array([...m[0], 0, ...m[1], 0, ...m[2], 0, ...span, canvas.width, perRadian])); const enc = dev.createCommandEncoder(); pass(enc, ball, gBall, cx.getCurrentTexture().createView()); dev.queue.submit([enc.finish()]); },
+  };
+}
+
+function plain(canvas) { // the same picture without a GPU: smaller map, no relief on the light
+  const cx = canvas.getContext('2d'), S = 384, P = pack(TABLE), map = new Float32Array(S * S * 3); let img, N;
+  const tone = (o) => Math.min(1, o / (0.88 + 0.22 * o)), smooth = (v) => { const t = clamp((SEAM - Math.abs(v)) / (2 * SEAM - 2), 0, 1); return t * t * (3 - 2 * t); };
+  return {
+    name: 'Canvas', scale: Math.min(1, 420 / canvas.clientWidth),
+    layers(mix) { for (let y = 0, o = 0; y < S; y++) for (let x = 0; x < S; x++, o += 3) map.set(labToLinear(sample(P, (x + 0.5) / S, (y + 0.5) / S, mix)), o); },
+    draw(m) {
+      const W = canvas.width;
+      if (!img || img.width !== W) {
+        img = cx.createImageData(W, W); N = [];
+        for (let i = 0; i < W * W; i++) {
+          const x = ((i % W) + 0.5 - W / 2) / W / 0.485, y = -(Math.floor(i / W) + 0.5 - W / 2) / W / 0.485, r = Math.hypot(x, y); if (r > 1.004) continue;
+          const z = Math.sqrt(Math.max(0, 1 - r * r)), nh = Math.max(0, (-0.5 * x + 0.62 * y + 1.76 * z) / 1.931), l = (-0.5 * x + 0.62 * y + 0.68 * z) / 1.048, f = 0.04 + 0.5 * (1 - z) ** 5;
+          N.push([i * 4, x, y, z, (1.5 * Math.max(l * 0.8 + 0.2, 0) ** 1.25 + 0.3 + 0.16 * y) * (1 - 0.4 * (1 - z) ** 3), f * (3.2 * nh ** 46 + 0.9 * nh ** 9 + 0.25 * Math.max(y, 0)), clamp((1 - r) * W * 0.485 + 0.5, 0, 1) * 255]);
+        }
+      }
+      const n = [0, 0, 0], c = [0, 0, 0];
+      for (const [o, x, y, z, light, shine, a] of N) {
+        let sum = 0; c[0] = c[1] = c[2] = 0;
+        for (let i = 0; i < 3; i++) n[i] = m[0][i] * x + m[1][i] * y + m[2][i] * z;
+        for (let i = 0; i < 3; i++) {
+          const d = Math.abs(n[i]), s = Math.atan2(n[(i + 1) % 3], d) * 1.2732395, t = Math.atan2(n[(i + 2) % 3], d) * 1.2732395, w = smooth(s) * smooth(t); if (!w) continue;
+          const k = 3 * (Math.min(S - 1, ((0.5 + t * span[1]) * S) | 0) * S + Math.min(S - 1, ((0.5 + s * Math.sign(n[i]) * span[0]) * S) | 0));
+          sum += w; for (let q = 0; q < 3; q++) c[q] += w * map[k + q];
+        }
+        for (let q = 0; q < 3; q++) img.data[o + q] = encode(tone((c[q] / sum) * light + shine)) * 255;
+        img.data[o + 3] = a;
+      }
+      cx.putImageData(img, 0, 0);
+    },
+  };
+}
+
+const canvas = document.querySelector('canvas'), $ = (id) => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+$('kb').textContent = (JSON.stringify(TABLE).length / 1024).toFixed(1);
+const view = (await gpu(canvas).catch((e) => (console.warn(e), null))) ?? plain(canvas);
+$('info').textContent = `${TABLE.strokes.length / 4} strokes on a coarse colour grid, drawn by ${view.name}. Drag to turn. The relief is guessed from light and dark; only colour is fitted.`;
+document.documentElement.dataset.view = view.name;
+let m = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], vx = calm ? 0 : 0.28, vy = 0, held = null, moved = 0, last = 0, mix = [BASE, 1, 1], from = mix, to = mix, t0 = 0, dirty = true;
+function turn(a, b) { // around the screen's upright and level axes
+  const [x, y, z] = m, mixv = (p, q, c, s) => p.map((v, i) => v * c + q[i] * s), X = mixv(x, z, Math.cos(a), Math.sin(a)), Z = mixv(z, x, Math.cos(a), -Math.sin(a));
+  m = [X, mixv(y, Z, Math.cos(b), -Math.sin(b)), mixv(Z, y, Math.cos(b), Math.sin(b))]; dirty = true;
+}
+const fitSize = () => { const s = Math.round(canvas.clientWidth * view.scale); if (canvas.width !== s) { canvas.width = canvas.height = s; dirty = true; } };
+canvas.addEventListener('pointerdown', (e) => { if (held !== null) return; held = e.pointerId; canvas.setPointerCapture(held); canvas.classList.add('held'); vx = vy = 0; });
+canvas.addEventListener('pointermove', (e) => { if (e.pointerId !== held) return; const k = 2 / canvas.clientWidth, a = e.movementX * k, b = e.movementY * k; turn(a, b); moved = e.timeStamp; vx = 0.7 * vx + 0.3 * a * 60; vy = 0.7 * vy + 0.3 * b * 60; });
+for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, (e) => { if (e.pointerId === held) { held = null; if (calm || e.timeStamp - moved > 80) vx = vy = 0; // stopped before letting go
+  canvas.classList.remove('held'); } });
+canvas.addEventListener('keydown', (e) => { const k = { ArrowLeft: [-0.1, 0], ArrowRight: [0.1, 0], ArrowUp: [0, -0.1], ArrowDown: [0, 0.1] }[e.key]; if (k) { turn(...k); e.preventDefault(); } });
+const buttons = [...document.querySelectorAll('button')];
+buttons.forEach((b, i) => b.addEventListener('click', () => { buttons.forEach((q) => q.setAttribute('aria-pressed', q === b)); from = mix; to = [BASE, +(i > 0), +(i > 1)]; t0 = performance.now(); }));
+view.layers(mix);
+requestAnimationFrame(function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; fitSize();
+  if (mix !== to) { // the layers fade in on the GPU; the slower path switches at once
+    const k = view.name === 'WebGPU' && !calm ? clamp((now - t0) / 240, 0, 1) : 1, e = 1 - (1 - k) ** 3;
+    mix = k < 1 ? from.map((v, i) => v + (to[i] - v) * e) : to; view.layers(mix); dirty = true;
+  }
+  if (held === null && Math.hypot(vx, vy) > 0.002) { const c = Math.exp(-dt * 2.2), rest = calm ? 0 : 0.28; turn(vx * dt, vy * dt); vx = rest + (vx - rest) * c; vy *= c; }
+  if (dirty) { view.draw(m); dirty = false; }
+  requestAnimationFrame(frame);
+});
+</script>
+</html>

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="wide">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Burn it, freeze it, rust it · PhotoSkin</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--ink:#f2f0ec;--soft:rgba(226,228,232,.66);--panel:rgba(20,24,31,.9);--line:rgba(255,255,255,.09);--out:cubic-bezier(.23,1,.32,1);--cx:50vw;--cy:46vh;--r:30vmin}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+html{overflow:hidden}
+body{height:100dvh;overflow:hidden;background:#0a0e14;color:var(--ink);font:15px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;opacity:0;transition:opacity 600ms var(--out);outline:none}
+.ready canvas{opacity:1}
+canvas.aim{cursor:none}
+canvas.near{cursor:grab}
+canvas.near.aim{cursor:none}
+canvas.pan,canvas.near.pan{cursor:grabbing}
+/* what waits while the numbers are drawn: the outline of the shield, in the place where it will be */
+.wait{position:absolute;left:var(--cx);top:var(--cy);width:calc(2*var(--r));height:calc(2*var(--r));margin:calc(-1*var(--r)) 0 0 calc(-1*var(--r));border-radius:50%;background:radial-gradient(circle,#1b222c 0 17%,#0e131a 17.4% 21.5%,#151b24 22% 87%,#1f2731 87.5% 100%);transition:opacity 400ms var(--out)}
+.wait::after{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 34% 26%,rgba(190,205,225,.13),transparent 58%);animation:breathe 1.8s ease-in-out infinite alternate}
+@keyframes breathe{from{opacity:.25}to{opacity:1}}
+.ready .wait{opacity:0;visibility:hidden;transition:opacity 400ms var(--out),visibility 0s 400ms}
+.ready .wait::after{animation:none}
+/* dark corners keep the text readable when the shield fills the screen */
+.sizes,.foot{z-index:1}
+.sizes::before,.foot::before{content:"";position:absolute;z-index:-1;pointer-events:none}
+.sizes::before{left:0;top:0;width:150%;height:180%;background:radial-gradient(ellipse at 0 0,rgba(6,9,13,.82) 25%,rgba(6,9,13,0) 70%)}
+.foot::before{left:0;right:0;bottom:0;height:150%;background:linear-gradient(0deg,rgba(6,9,13,.7) 45%,rgba(6,9,13,0))}
+/* both bars share one scale: their length is the size */
+.sizes{position:absolute;left:0;top:0;width:min(272px,100%);padding:max(18px,env(safe-area-inset-top)) 0 0 max(22px,env(safe-area-inset-left));display:grid;gap:12px;pointer-events:none;text-shadow:0 1px 3px rgba(0,0,0,.8),0 0 14px rgba(0,0,0,.6)}
+.sizes dt,.sizes small{color:var(--soft);font-size:14px;font-weight:400;letter-spacing:0}
+.sizes dd{font-size:26px;line-height:1.15;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.sizes i{display:block;height:6px;margin-top:5px;background:var(--ink);transform:scaleX(0);transform-origin:0 50%}
+.sizes #short{background:#ff9a4a}
+.sizes #how{font-size:12px;min-height:1.3em;margin-top:-4px}
+.foot{position:absolute;left:0;right:0;bottom:0;padding:0 12px max(14px,env(safe-area-inset-bottom));display:grid;justify-items:center;gap:10px;pointer-events:none}
+.hint{min-height:1.4em;color:var(--soft);text-align:center;text-wrap:balance;text-shadow:0 1px 3px rgba(0,0,0,.85),0 0 14px rgba(0,0,0,.6);transition:opacity 200ms ease}
+.hint.off{opacity:0}
+/* says it once: gone for good after the first zoom */
+.zoom{margin-top:-8px;font-size:13px;color:var(--soft);opacity:0;text-shadow:0 1px 3px rgba(0,0,0,.85),0 0 14px rgba(0,0,0,.6);transition:opacity 200ms ease}
+.ready .zoom{opacity:1}
+.zoomed .zoom{opacity:0}
+.side{pointer-events:auto;display:flex;align-items:center;gap:10px;color:var(--soft);font-size:13px;opacity:0;transition:opacity 200ms ease}
+.ready .side{opacity:1}
+.brush{display:flex;align-items:center;gap:10px;min-height:44px;transition:opacity 160ms ease}
+.brush.none{opacity:.35;pointer-events:none}
+.brush input{appearance:none;-webkit-appearance:none;width:150px;height:44px;margin:0;background:linear-gradient(var(--soft),var(--soft)) center/100% 2px no-repeat;cursor:pointer;touch-action:none}
+.brush input::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--ink);box-shadow:0 1px 5px rgba(0,0,0,.6);transition:transform 140ms var(--out)}
+.brush input::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:var(--ink)}
+.brush input:active::-webkit-slider-thumb{transform:scale(1.15)}
+.hand{display:none;appearance:none;width:44px;height:44px;border:1px solid var(--line);border-radius:13px;background:var(--panel);color:var(--soft);cursor:pointer;place-items:center;transition:transform 140ms var(--out),background-color 160ms ease,color 160ms ease}
+.hand:active{transform:scale(.97)}
+.hand[aria-pressed=true]{background:var(--ink);color:#10151c}
+.hand svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tools{pointer-events:auto;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;width:min(560px,100%);padding:5px;border-radius:18px;background:var(--panel);border:1px solid var(--line)}
+.tools button{--tint:#f2f0ec;appearance:none;border:0;border-radius:13px;background:none;color:var(--soft);font:550 13px/1 inherit;font-family:inherit;min-height:60px;padding:9px 0 8px;display:grid;justify-items:center;align-content:center;gap:6px;cursor:pointer;touch-action:manipulation;transition:transform 140ms var(--out),background-color 160ms ease,color 160ms ease}
+.tools button:active{transform:scale(.97)}
+.tools button[aria-pressed=true]{background:rgba(255,255,255,.1);color:var(--ink)}
+.tools button[aria-pressed=true] svg{color:var(--tint)}
+.tools button[hidden]{display:none}
+.keys .tools button{transition:none}
+.tools svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;transition:color 160ms ease}
+[data-tool=fire]{--tint:#ff9a4a!important}[data-tool=frost]{--tint:#b9dcf5!important}[data-tool=rain]{--tint:#7fb4ea!important}[data-tool=age]{--tint:#a9c48a!important}[data-tool=write]{--tint:#ffc76b!important}
+.ring{position:absolute;left:0;top:0;border-radius:50%;border:1.5px solid rgba(255,255,255,.8);box-shadow:0 0 0 1px rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity 140ms ease}
+.ring.on{opacity:1}
+.ring.held{opacity:.35}
+.cut{position:absolute;left:0;top:0;height:1.5px;margin-top:-.75px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.9));transform-origin:0 50%;opacity:0;pointer-events:none}
+.cut.on{opacity:1}
+.plain{position:absolute;inset:0;display:none;place-content:center;gap:10px;padding:28px;text-align:center;text-wrap:balance;background:#0a0e14}
+.plain p{color:var(--soft);max-width:44ch}
+.stopped .plain{display:grid}
+.stopped .wait,.stopped .foot,.stopped .sizes{display:none}
+:focus-visible{outline:2px solid #8cb8ff;outline-offset:2px}
+canvas:focus-visible~.ring{opacity:1}
+@media (hover:hover) and (pointer:fine){.hand{display:grid}.hand:hover{color:var(--ink)}.hand[aria-pressed=true]:hover{color:#10151c}.tools button:hover{color:var(--ink)}}
+@media (max-width:480px){.hint{font-size:14px}.tools{gap:2px;padding:4px}.tools button{font-size:12px}}
+@media (max-width:719px){.sizes::before{width:100%;height:150%;background:linear-gradient(180deg,rgba(6,9,13,.8) 45%,rgba(6,9,13,0))}.sizes{width:100%;padding-left:18px;padding-right:18px;gap:8px}.sizes div{display:grid;grid-template-columns:1fr auto;align-items:baseline}.sizes i{grid-column:1/3;margin-top:3px}.sizes dt,.sizes small{font-size:13px}.sizes dd{font-size:20px}.sizes #how{grid-column:1/3}}
+@media (max-height:480px){.side{position:absolute;right:14px;bottom:100%;}.zoom{display:none}.hint{position:absolute;opacity:0}.tools button{min-height:44px;grid-auto-flow:column}.tools{width:min(560px,100%)}}
+@media (prefers-reduced-motion:reduce){.wait::after{animation:none;opacity:.7}.tools button,.tools button:active{transition:none;transform:none}canvas{transition-duration:200ms}}
+</style>
+<h1>A battle shield made of numbers. Burn it, freeze it, let it rust, write on it.</h1>
+<canvas tabindex="0" role="application" aria-label="Shield. Drag to use the chosen tool. With the keyboard: arrow keys move the aim, hold space to use the tool, the number keys choose it, the bracket keys change the brush size, plus and minus zoom, zero goes back."></canvas>
+<div class="wait"></div><span class="ring"></span><span class="cut"></span>
+<dl class="sizes"><div><dt>as image files</dt><dd><span id="files">–</span> <small>download</small></dd><i id="long"></i></div><div><dt>PhotoSkin</dt><dd><span id="skin">–</span> <small id="less">download</small></dd><i id="short"></i></div><div><dt id="how"></dt></div></dl>
+<div class="foot">
+  <p class="hint" role="status">Drawing the shield from numbers</p>
+  <div class="side"><label class="brush">Brush size <input type="range" min="0" max="1" step=".01" value=".7" aria-keyshortcuts="[ ]"></label><button type="button" class="hand" aria-pressed="false" aria-label="Move around" title="Move around"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12.500V6.200a1.500 1.500 0 0 1 3 0V11M11 10.500V4.700a1.500 1.500 0 0 1 3 0V11M14 11V6.200a1.500 1.500 0 0 1 3 0V12M17 9.500a1.500 1.500 0 0 1 3 0V14c0 4-2.500 6.500-6.300 6.500-3 0-4.600-1.200-6.200-3.600L4.600 13a1.500 1.500 0 0 1 2.400-1.700L8 12.600"/></svg></button></div>
+  <div class="tools" role="group" aria-label="Tools">
+    <button type="button" data-tool="fire" aria-pressed="true" aria-keyshortcuts="F"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-4.3 4-5.9 4.6-11.3 3 1.5 4.3 4 4.2 6.6 1-.5 1.5-1.3 1.7-2.3 1.7 1.9 2.5 4.3 2.5 6.7C18.5 18.3 15.9 21 12 21Z"/><path d="M12 21c-1.7 0-2.9-1.2-2.9-2.9 0-2 1.9-2.7 2.4-4.8 2 1.2 3.3 2.8 3.3 4.8 0 1.7-1.1 2.9-2.8 2.9Z"/></svg>Fire</button>
+    <button type="button" data-tool="frost" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.6 4.7 12 7l2.4-2.3M9.6 19.3 12 17l2.4 2.3M4 11.2l3.2-.9-.9-3.2M20 12.8l-3.2.9.9 3.2M20 11.2l-3.2-.9.9-3.2M4 12.8l3.2.9-.9 3.2"/></svg>Frost</button>
+    <button type="button" data-tool="rain" aria-pressed="false" aria-keyshortcuts="R"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14.5a4.2 4.2 0 0 1-.2-8.4A5.5 5.5 0 0 1 17.3 7.3a3.7 3.7 0 0 1-.3 7.2Z"/><path d="M8.5 17.5 7.5 20.5M12.5 17.5l-1 3M16.5 17.5l-1 3"/></svg>Rain</button>
+    <button type="button" data-tool="age" aria-pressed="false" aria-keyshortcuts="A" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10M7 20.5h10M8.2 3.5c0 4.8 7.6 5 7.6 8.5s-7.6 3.7-7.6 8.5M15.800 3.5c0 4.800-7.600 5-7.600 8.500s7.600 3.700 7.600 8.500"/></svg>Age</button>
+    <button type="button" data-tool="cut" aria-pressed="false" aria-keyshortcuts="S" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4l-4 .7-8 8 3.300 3.300 8-8ZM6.200 11.200l6.600 6.600M8.300 15.700 4 20"/></svg>Sword</button>
+    <button type="button" data-tool="write" aria-pressed="false" aria-keyshortcuts="T"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 13 11M11.3 9.3l3.4 3.4"/><path d="M15.5 11.7c-1.7-1.7-1.3-3.7.3-5.2 1-1 1.5-2 1.4-3.5 2.7 1.2 4 3.5 3.7 5.7-.4 2.9-3.4 5-5.4 3Z"/></svg>Torch</button>
+    <button type="button" data-tool="wipe" aria-pressed="false" aria-keyshortcuts="W"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15.5 13.5 6a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L12 19.5H8Z"/><path d="M9.5 10l6 6M4 21h16"/></svg>Wipe</button>
+  </div>
+</div>
+<div class="plain"><strong id="why">This page needs WebGL 2</strong><p>It draws a battle shield from text files of numbers, with no image files, and lets you burn, freeze, rust and write on it. A current Chrome, Edge, Firefox or Safari can show it.</p></div>
+<noscript><style>.plain{display:grid!important}.wait,.foot,.sizes{display:none!important}</style></noscript>
+<script>
+// where the shield goes: the free space between the sizes and the tools. The outline shows it at once, play.js puts the shield there.
+window.place = () => { const q = (s) => document.querySelector(s).getBoundingClientRect(), w = innerWidth, h = innerHeight, a = q('.sizes'), b = q('.foot'), slim = w < 720, y0 = slim ? a.bottom + 8 : 26, y1 = b.top - (slim ? 8 : 4), r = Math.max(60, Math.min((y1 - y0) / 2, w / 2 - (slim ? 14 : 200))), s = document.documentElement.style, p = [w / 2, (y0 + y1) / 2, r]; s.setProperty('--cx', `${p[0]}px`); s.setProperty('--cy', `${p[1]}px`); s.setProperty('--r', `${r}px`); return p; };
+place();
+</script>
+<script type="importmap">{"imports":{"three":"./three/three.module.min.js"}}</script>
+<script type="module">
+const stop = (why) => { document.getElementById('why').textContent = why; document.body.classList.add('stopped'); };
+const gl = document.createElement('canvas').getContext('webgl2');
+if (!gl) stop('This page needs WebGL 2');
+else if (!gl.getExtension('EXT_color_buffer_float')) stop('This graphics card cannot draw into number textures');
+else { gl.getExtension('WEBGL_lose_context')?.loseContext(); import('./play.js').then((m) => m.start()).catch((e) => { console.error(e); stop('Something went wrong while drawing the shield'); }); }
+// brush size and the hand: the page only shows them, play.js keeps the values
+const size = document.querySelector('.brush input'), hand = document.querySelector('.hand');
+size.addEventListener('input', () => window.shield?.brush(+size.value)); hand.addEventListener('click', () => window.shield?.hand());
+addEventListener('shield:brush', ({ detail: f }) => { size.parentNode.classList.toggle('none', f.k === null); size.disabled = f.k === null; if (f.k !== null) size.value = f.k; });
+addEventListener('shield:hand', ({ detail: on }) => hand.setAttribute('aria-pressed', on));
+</script>
+</html>
